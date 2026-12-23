@@ -1,0 +1,27 @@
+version: 2
+
+sources:
+  - name: hotel_raw
+    description: >
+      Raw synthetic customer and reservation data
+      for Suites at the Database.
+
+    database: SUITES_AT_THE_DATABASE
+    schema: RAW
+
+    tables:
+      - name: customers
+        identifier: RAW_CUSTOMERS
+        description: >
+          Current customer records containing demographic
+          information, loyalty tiers, customer statuses
+          and source timestamps.
+          Grain: one row per customer.
+
+      - name: reservations
+        identifier: RAW_RESERVATIONS
+        description: >
+          Current hotel reservation records containing
+          booking details, room categories, reservation
+          statuses, financial amounts and source timestamps.
+          Grain: one row per reservation.
