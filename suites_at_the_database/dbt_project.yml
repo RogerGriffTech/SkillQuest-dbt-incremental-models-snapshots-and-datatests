@@ -1,0 +1,30 @@
+name: 'suites_at_the_database'
+version: '1.0.0'
+config-version: 2
+
+profile: 'suites_at_the_database'
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  suites_at_the_database:
+    staging:
+      +materialized: view
+      +schema: STAGING
+
+    marts:
+      +materialized: table
+      +schema: MARTS
+
+snapshots:
+  suites_at_the_database:
+    +schema: SNAPSHOTS
