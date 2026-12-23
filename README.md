@@ -1,4 +1,6 @@
-# Learning objective
+# dbt Incremental Models, Snapshots and Data Quality
+
+## Learning objective
 
 Build models that process only new data correctly, keep history of changing records, and fail fast on bad data.
 
@@ -12,7 +14,7 @@ Build models that process only new data correctly, keep history of changing reco
 
 ## Grading rubric · up to 30 XP
 
-| Criterion | XP |
+| Criteria | XP |
 |---|---:|
 | Incremental model correct and idempotent | 8 |
 | Snapshot history demonstrated | 6 |
@@ -20,3 +22,49 @@ Build models that process only new data correctly, keep history of changing reco
 | Explains how dbt build protects downstream models | 5 |
 | Clear evidence (outputs and screenshots) | 5 |
 | **Total** | **30** |
+
+---
+
+## Business Scenario
+
+### Suites at the Database
+
+**Industry:** Hospitality  
+**Business domain:** Hotel reservations and customer management
+
+Suites at the Database is a fictional hotel that manages customer information, room reservations, booking modifications, cancellations and loyalty memberships through its property management system.
+
+As reservation activity increases, rebuilding the entire analytical dataset whenever a reservation is created or modified becomes increasingly inefficient. The hotel also needs to preserve historical customer information and ensure that invalid reservation records do not affect downstream management reports.
+
+### Project Purpose
+
+This project aims to implement a Snowflake-based analytics pipeline using dbt to efficiently process new and modified reservations, maintain historical customer records and enforce data quality throughout the transformation process.
+
+### Business Objectives
+
+- Reduce unnecessary data processing through incremental transformations.
+- Capture new, modified and late-arriving reservation records.
+- Prevent duplicate reservations during repeated pipeline executions.
+- Maintain historical customer information and loyalty membership changes.
+- Prevent invalid data from affecting downstream reporting.
+- Provide reliable reservation activity and booking value metrics.
+
+### Data Sources
+
+| Dataset | Description | Planned initial volume |
+|---|---|---:|
+| Customers | Customer information, contact details, loyalty memberships and account statuses. | 1,000 |
+| Reservations | Reservation details, room categories, stay dates, booking amounts and reservation statuses. | 10,000 |
+
+All datasets will be synthetically generated for educational purposes and will not contain real customer information.
+
+### Business Use Cases
+
+| Use case | Description |
+|---|---|
+| New reservations | Process newly created hotel reservations. |
+| Reservation modifications | Update existing reservations without creating duplicate records. |
+| Late-arriving reservations | Capture delayed records using an incremental lookback window. |
+| Customer loyalty changes | Preserve historical customer membership levels using snapshots. |
+| Data quality enforcement | Identify invalid reservations and prevent affected downstream models from executing. |
+| Reservation reporting | Provide reliable analytical data for hotel management. |
