@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+profiles.yml
+*.pem
+*.p8
+*.key
+target/
+dbt_packages/
+logs/
+.user.yml
+.vscode/
+
+# Generated synthetic datasets
+data/
