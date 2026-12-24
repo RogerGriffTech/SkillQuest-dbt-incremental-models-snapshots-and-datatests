@@ -1,0 +1,73 @@
+# Define generic data quality tests for staging and mart models
+version: 2
+
+models:
+  - name: stg_customers
+    columns:
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: loyalty_tier
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['STANDARD', 'SILVER', 'GOLD', 'PLATINUM']
+
+      - name: customer_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['ACTIVE', 'INACTIVE']
+
+      - name: updated_at
+        data_tests:
+          - not_null
+
+  - name: stg_reservations
+    columns:
+      - name: reservation_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+
+      - name: reservation_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - CHECKED_OUT
+                  - CONFIRMED
+                  - CANCELLED
+                  - PENDING
+                  - CHECKED_IN
+                  - NO_SHOW
+              config:
+                severity: error
+
+      - name: total_amount
+        data_tests:
+          - not_null
+
+      - name: updated_at
+        data_tests:
+          - not_null
+
+  - name: fct_reservations
+    columns:
+      - name: reservation_id
+        data_tests:
+          - unique
+          - not_null
