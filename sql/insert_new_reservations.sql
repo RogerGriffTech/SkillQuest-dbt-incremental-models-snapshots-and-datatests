@@ -1,0 +1,250 @@
+SELECT
+    'RAW' AS DATA_LAYER,
+    COUNT(*) AS EXISTING_BATCH_RECORDS
+FROM RAW.RAW_RESERVATIONS
+WHERE RESERVATION_ID BETWEEN 'R010001' AND 'R010500'
+
+UNION ALL
+
+SELECT
+    'MARTS',
+    COUNT(*)
+FROM MARTS.FCT_RESERVATIONS
+WHERE RESERVATION_ID BETWEEN 'R010001' AND 'R010500';
+
+USE ROLE SYSADMIN;
+USE WAREHOUSE SATD_WH;
+USE DATABASE SUITES_AT_THE_DATABASE;
+USE SCHEMA RAW;
+
+INSERT INTO RAW.RAW_RESERVATIONS (
+    RESERVATION_ID,
+    CUSTOMER_ID,
+    ROOM_TYPE,
+    BOOKING_DATE,
+    CHECK_IN_DATE,
+    CHECK_OUT_DATE,
+    NUM_GUESTS,
+    NIGHTLY_RATE,
+    TOTAL_AMOUNT,
+    RESERVATION_STATUS,
+    BOOKING_CHANNEL,
+    CREATED_AT,
+    UPDATED_AT,
+    LOADED_AT
+)
+
+WITH generated_rows AS (
+    SELECT
+        ROW_NUMBER() OVER (ORDER BY SEQ4()) AS row_num
+    FROM TABLE(GENERATOR(ROWCOUNT => 500))
+),
+
+reservation_details AS (
+    SELECT
+        'R' || LPAD(
+            TO_VARCHAR(10000 + row_num), 6, '0'
+        ) AS reservation_id,
+
+        'C' || LPAD(
+            TO_VARCHAR(MOD(row_num - 1, 1000) + 1),
+            6, '0'
+        ) AS customer_id,
+
+        CASE
+            WHEN MOD(row_num - 1, 100) < 50
+                THEN 'STANDARD'
+            WHEN MOD(row_num - 1, 100) < 80
+                THEN 'DELUXE'
+            WHEN MOD(row_num - 1, 100) < 95
+                THEN 'EXECUTIVE_SUITE'
+            ELSE 'PRESIDENTIAL_SUITE'
+        END AS room_type,
+
+        '2026-12-02'::DATE AS booking_date,
+
+        DATEADD(
+            DAY,
+            MOD(row_num - 1, 90),
+            '2026-12-03'::DATE
+        ) AS check_in_date,
+
+        MOD(row_num - 1, 14) + 1 AS nights,
+
+        MOD(row_num - 1, 4) + 1 AS num_guests,
+
+        CASE
+            WHEN MOD(row_num - 1, 10) < 7
+                THEN 'CONFIRMED'
+            WHEN MOD(row_num - 1, 10) < 9
+                THEN 'PENDING'
+            ELSE 'CANCELLED'
+        END AS reservation_status,
+
+        CASE MOD(row_num - 1, 4)
+            WHEN 0 THEN 'DIRECT_WEBSITE'
+            WHEN 1 THEN 'PHONE'
+            WHEN 2 THEN 'ONLINE_TRAVEL_AGENCY'
+            ELSE 'TRAVEL_AGENCY'
+        END AS booking_channel,
+
+        DATEADD(
+            MINUTE,
+            row_num - 1,
+            '2026-12-02 08:00:00'::TIMESTAMP_NTZ
+        ) AS created_at
+
+    FROM generated_rows
+),
+
+priced_reservations AS (
+    SELECT
+        *,
+        CASE room_type
+            WHEN 'STANDARD' THEN 150.00
+            WHEN 'DELUXE' THEN 225.00
+            WHEN 'EXECUTIVE_SUITE' THEN 350.00
+            WHEN 'PRESIDENTIAL_SUITE' THEN 650.00
+        END AS nightly_rate
+    FROM reservation_details
+)
+
+SELECT
+    reservation_id,
+    customer_id,
+    room_type,
+    booking_date,
+    check_in_date,
+    DATEADD(DAY, nights, check_in_date),
+    num_guests,
+    nightly_rate,
+    nightly_rate * nights,
+    reservation_status,
+    booking_channel,
+    created_at,
+    DATEADD(HOUR, 1, created_at),
+    '2026-12-03 00:00:00'::TIMESTAMP_NTZ
+FROM priced_reservations AS incoming
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM RAW.RAW_RESERVATIONS AS existing
+    WHERE existing.RESERVATION_ID = incoming.RESERVATION_ID
+);
+
+----------------------
+--Validations
+SELECT
+    COUNT(*) AS TOTAL_ROWS,
+    COUNT(DISTINCT RESERVATION_ID) AS UNIQUE_KEYS,
+    COUNT(RESERVATION_ID) - COUNT(DISTINCT RESERVATION_ID)
+        AS DUPLICATE_KEYS,
+    COUNT(*) - COUNT(RESERVATION_ID) AS NULL_KEYS,
+    MIN(RESERVATION_ID) AS MIN_RESERVATION_ID,
+    MAX(RESERVATION_ID) AS MAX_RESERVATION_ID
+FROM RAW.RAW_RESERVATIONS
+WHERE RESERVATION_ID BETWEEN 'R010001' AND 'R010500';
+
+SELECT
+    RESERVATION_STATUS,
+    COUNT(*) AS TOTAL_RESERVATIONS,
+    SUM(TOTAL_AMOUNT) AS TOTAL_BOOKING_VALUE
+FROM RAW.RAW_RESERVATIONS
+WHERE RESERVATION_ID BETWEEN 'R010001' AND 'R010500'
+GROUP BY RESERVATION_STATUS
+ORDER BY TOTAL_RESERVATIONS DESC;
+
+SELECT
+    ROOM_TYPE,
+    COUNT(*) AS TOTAL_RESERVATIONS,
+    MIN(NIGHTLY_RATE) AS MIN_NIGHTLY_RATE,
+    MAX(NIGHTLY_RATE) AS MAX_NIGHTLY_RATE,
+    SUM(TOTAL_AMOUNT) AS TOTAL_BOOKING_VALUE
+FROM RAW.RAW_RESERVATIONS
+WHERE RESERVATION_ID BETWEEN 'R010001' AND 'R010500'
+GROUP BY ROOM_TYPE
+ORDER BY TOTAL_RESERVATIONS DESC;
+
+SELECT
+    COUNT_IF(c.CUSTOMER_ID IS NULL)
+        AS ORPHANED_RESERVATIONS,
+
+    COUNT_IF(
+        r.BOOKING_DATE > r.CHECK_IN_DATE
+        OR r.CHECK_IN_DATE >= r.CHECK_OUT_DATE
+    ) AS INVALID_DATES,
+
+    COUNT_IF(
+        r.TOTAL_AMOUNT !=
+        DATEDIFF(DAY, r.CHECK_IN_DATE, r.CHECK_OUT_DATE)
+        * r.NIGHTLY_RATE
+        OR r.TOTAL_AMOUNT <= 0
+    ) AS INVALID_AMOUNTS,
+
+    COUNT_IF(r.NUM_GUESTS NOT BETWEEN 1 AND 4)
+        AS INVALID_GUEST_COUNTS,
+
+    COUNT_IF(
+        r.CREATED_AT > r.UPDATED_AT
+        OR r.UPDATED_AT > r.LOADED_AT
+    ) AS INVALID_TIMESTAMPS
+
+FROM RAW.RAW_RESERVATIONS r
+LEFT JOIN RAW.RAW_CUSTOMERS c
+    ON r.CUSTOMER_ID = c.CUSTOMER_ID
+WHERE r.RESERVATION_ID BETWEEN 'R010001' AND 'R010500';
+
+SELECT
+    COUNT(*) AS NEW_BATCH_ROWS,
+
+    MIN(r.UPDATED_AT) AS MIN_BATCH_UPDATED_AT,
+    MAX(r.UPDATED_AT) AS MAX_BATCH_UPDATED_AT,
+
+    w.HIGH_WATERMARK,
+    w.LOOKBACK_BOUNDARY,
+
+    COUNT_IF(r.UPDATED_AT > w.HIGH_WATERMARK)
+        AS RECORDS_ABOVE_WATERMARK,
+
+    COUNT_IF(r.UPDATED_AT >= w.LOOKBACK_BOUNDARY)
+        AS ELIGIBLE_RECORDS
+
+FROM RAW.RAW_RESERVATIONS r
+
+CROSS JOIN (
+    SELECT
+        MAX(UPDATED_AT) AS HIGH_WATERMARK,
+        DATEADD(DAY, -3, MAX(UPDATED_AT))
+            AS LOOKBACK_BOUNDARY
+    FROM MARTS.FCT_RESERVATIONS
+) w
+
+WHERE r.RESERVATION_ID BETWEEN 'R010001' AND 'R010500'
+
+GROUP BY
+    w.HIGH_WATERMARK,
+    w.LOOKBACK_BOUNDARY;
+
+SELECT
+    'RAW' AS DATA_LAYER,
+    COUNT(*) AS TOTAL_ROWS,
+    SUM(TOTAL_AMOUNT) AS TOTAL_BOOKING_VALUE,
+    SUM(NUM_GUESTS) AS TOTAL_GUESTS
+FROM RAW.RAW_RESERVATIONS
+
+UNION ALL
+
+SELECT
+    'STAGING',
+    COUNT(*),
+    SUM(TOTAL_AMOUNT),
+    SUM(NUM_GUESTS)
+FROM STAGING.STG_RESERVATIONS
+
+UNION ALL
+
+SELECT
+    'MARTS',
+    COUNT(*),
+    SUM(TOTAL_AMOUNT),
+    SUM(NUM_GUESTS)
+FROM MARTS.FCT_RESERVATIONS;
