@@ -1,0 +1,7 @@
+snapshots:
+  - name: snap_customers
+    relation: ref('stg_customers')
+    config:
+      unique_key: customer_id
+      strategy: timestamp
+      updated_at: updated_at
