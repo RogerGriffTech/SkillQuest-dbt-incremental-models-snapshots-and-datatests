@@ -10,7 +10,7 @@ Implement an incremental reservation fact at one row per reservation, using a un
 
 ![Incremental architecture](images/incremental_model_architecture.png)
 
-Model: [fct_reservations.sql](../suites_at_the_database/models/marts/fct_reservations.sql). Validation script: [validate_incremental_model.sql](../validations/validate_incremental_model.sql).
+Model: [fct_reservations.sql](../suites_at_the_database/models/marts/fct_reservations.sql). Validation script: [validate_incremental_models.sql](../validations/validate_incremental_models.sql)
 
 ```sql
 {{
